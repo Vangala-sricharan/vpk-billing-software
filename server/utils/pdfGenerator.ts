@@ -1,6 +1,16 @@
+/// <reference path="../types/pdfkit-std-fonts.d.ts" />
 import fs from 'node:fs';
-import PDFDocument from 'pdfkit';
+import PDFDocument, * as pdfkitExports from 'pdfkit';
+import Helvetica from 'pdfkit/standard-fonts/Helvetica';
+import HelveticaBold from 'pdfkit/standard-fonts/HelveticaBold';
 import type { BillDTO } from './serializers.ts';
+
+const maybeRegisterStdFonts = (
+  pdfkitExports as unknown as { registerStdFonts?: (...fontData: unknown[]) => void }
+).registerStdFonts;
+if (typeof maybeRegisterStdFonts === 'function') {
+  maybeRegisterStdFonts(Helvetica, HelveticaBold);
+}
 
 export interface DailyReportData {
   date: string;
