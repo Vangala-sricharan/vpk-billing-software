@@ -15,7 +15,6 @@ export interface DatabaseStatus {
 
 let lastConnectionError: string | null = null;
 let lastErrorKind: DatabaseStatus['errorKind'] = null;
-let connectPromise: Promise<DatabaseStatus> | null = null;
 
 function analyzeUriFormat(uri: string): { hasAngleBrackets: boolean; hasExtraAtSign: boolean } {
   const withoutScheme = uri.replace(/^mongodb(\+srv)?:\/\//i, '');
@@ -98,12 +97,28 @@ export function getDatabaseStatus(): DatabaseStatus {
   };
 }
 
+interface VpkMongooseCache {
+  connectPromise: Promise<DatabaseStatus> | null;
+  indexesEnsured: boolean;
+}
+
+const globalForMongoose = globalThis as typeof globalThis & {
+  __vpkMongooseCache?: VpkMongooseCache;
+};
+
+const dbCache: VpkMongooseCache = (globalForMongoose.__vpkMongooseCache ??= {
+  connectPromise: null,
+  indexesEnsured: false,
+});
+
 async function ensureIndexes(): Promise<void> {
+  if (dbCache.indexesEnsured) return;
   await Promise.all([
     DailySequenceModel.createIndexes(),
     BillModel.createIndexes(),
     KhathaEntryModel.createIndexes(),
   ]);
+  dbCache.indexesEnsured = true;
 }
 
 export async function connectToDatabase(): Promise<DatabaseStatus> {
@@ -118,23 +133,25 @@ export async function connectToDatabase(): Promise<DatabaseStatus> {
     return getDatabaseStatus();
   }
 
-  if (connectPromise) {
-    return connectPromise;
+  if (dbCache.connectPromise) {
+    return dbCache.connectPromise;
   }
 
-  connectPromise = (async () => {
+  dbCache.connectPromise = (async () => {
     try {
       await mongoose.connect(runtimeUri, {
         dbName: env.mongodbDbName,
         serverSelectionTimeoutMS: 8000,
         socketTimeoutMS: 30000,
-        maxPoolSize: 10,
+        maxPoolSize: 5,
+        bufferCommands: false,
       });
 
       await ensureIndexes();
       lastConnectionError = null;
       lastErrorKind = null;
     } catch (err) {
+      dbCache.indexesEnsured = false;
       const classified = classifyAndSanitizeError(err, runtimeUri);
       lastConnectionError = classified.message;
       lastErrorKind = classified.kind;
@@ -146,13 +163,13 @@ export async function connectToDatabase(): Promise<DatabaseStatus> {
         }
       }
     } finally {
-      connectPromise = null;
+      dbCache.connectPromise = null;
     }
 
     return getDatabaseStatus();
   })();
 
-  return connectPromise;
+  return dbCache.connectPromise;
 }
 
 export function isTransactionUnsupportedError(err: unknown): boolean {

@@ -4,39 +4,10 @@ import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import { env } from './server/config/env.ts';
 import { connectToDatabase } from './server/config/database.ts';
-import healthRoutes from './server/routes/healthRoutes.ts';
-import dashboardRoutes from './server/routes/dashboardRoutes.ts';
-import billRoutes from './server/routes/billRoutes.ts';
-import khathaRoutes from './server/routes/khathaRoutes.ts';
-import reportRoutes from './server/routes/reportRoutes.ts';
-import { errorHandler } from './server/middleware/errorHandler.ts';
+import { createApiApp } from './server/app.ts';
 
 async function startServer(): Promise<void> {
-  const app = express();
-  app.set('trust proxy', 1);
-  app.disable('x-powered-by');
-
-  app.use((_req, res, next) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    next();
-  });
-
-  app.use(express.json({ limit: '100kb' }));
-
-  // Mount API routes directly (no authentication middleware)
-  app.use('/api/health', healthRoutes);
-  app.use('/api/dashboard', dashboardRoutes);
-  app.use('/api/bills', billRoutes);
-  app.use('/api/khatha', khathaRoutes);
-  app.use('/api/reports', reportRoutes);
-
-  // Unknown API route handler
-  app.use('/api', (_req, res) => {
-    res.status(404).json({ code: 'NOT_FOUND', message: 'API endpoint not found.' });
-  });
-
-  app.use(errorHandler);
+  const app = createApiApp();
 
   // Attempt MongoDB Atlas connection on startup (does not crash server if unavailable)
   const dbStatus = await connectToDatabase();

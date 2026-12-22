@@ -24,6 +24,12 @@ export class ApiError extends Error {
   }
 }
 
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+
+function buildApiUrl(path: string): string {
+  return API_BASE_URL ? `${API_BASE_URL}${path}` : path;
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -31,7 +37,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     ...(options.headers as Record<string, string> | undefined),
   };
 
-  const response = await fetch(path, {
+  const response = await fetch(buildApiUrl(path), {
     ...options,
     headers,
   });
@@ -171,7 +177,7 @@ export const api = {
 };
 
 async function downloadPdf(path: string, fallbackFilename: string): Promise<void> {
-  const response = await fetch(path, {
+  const response = await fetch(buildApiUrl(path), {
     method: 'GET',
     headers: { Accept: 'application/pdf' },
   });
