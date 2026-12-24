@@ -8,6 +8,7 @@ import type {
   KhathaCustomerHistoryResponse,
   KhathaListResponse,
   MonthlyReportResponse,
+  WeeklyComparisonResponse,
 } from '../types/billing';
 
 export class ApiError extends Error {
@@ -177,6 +178,20 @@ export const api = {
       ? `-${search.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_').slice(0, 40)}`
       : '';
     return downloadPdf(`/api/reports/khatha/pdf${qs}`, `VPK-Khatha-Report${suffix}.pdf`);
+  },
+
+  getWeeklyComparison(date?: string): Promise<WeeklyComparisonResponse> {
+    const qs = date ? `?date=${encodeURIComponent(date)}` : '';
+    return request<WeeklyComparisonResponse>(`/api/reports/weekly${qs}`);
+  },
+
+  downloadWeeklyComparisonPdf(date?: string): Promise<void> {
+    const qs = date ? `?date=${encodeURIComponent(date)}` : '';
+    const suffix = date || 'current';
+    return downloadPdf(
+      `/api/reports/weekly/pdf${qs}`,
+      `VPK-Weekly-Comparison-${suffix}.pdf`
+    );
   },
 };
 
