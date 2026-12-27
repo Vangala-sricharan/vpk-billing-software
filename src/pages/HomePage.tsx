@@ -54,10 +54,10 @@ export function HomePage({
         <div className="flex items-start justify-between gap-4">
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#17251C]">
-              Praveen Billing Software
+              Dashboard
             </h1>
             <p className="text-sm text-[#647067] mt-0.5">
-              Simple shop billing management for daily sales, Cash and UPI payments, Khatha records, and business reports.
+              Daily sales, collections, and recent billing activity.
             </p>
           </div>
           <button
@@ -264,54 +264,6 @@ export function HomePage({
             </div>
           </>
         )}
-      </section>
-
-      {/* Product Overview */}
-      <section
-        aria-labelledby="about-billing-heading"
-        className="rounded-2xl border border-[#E5EDE7] bg-[#FFFFFF] p-5 sm:p-6"
-      >
-        <h2 id="about-billing-heading" className="text-base font-bold text-[#17251C]">
-          Core Billing Capabilities
-        </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-4 text-sm text-[#647067]">
-          <div>
-            <h3 className="font-semibold text-[#17251C]">Shop Billing Management</h3>
-            <p className="mt-1">
-              Record daily retail bills quickly with date-based bill numbering, editing, and deletion.
-            </p>
-          </div>
-          <div>
-            <h3 className="font-semibold text-[#17251C]">Daily Sales Tracking</h3>
-            <p className="mt-1">
-              Review daily sales totals, bill counts, item counts, and recent transactions by date.
-            </p>
-          </div>
-          <div>
-            <h3 className="font-semibold text-[#17251C]">Cash and UPI Payment Tracking</h3>
-            <p className="mt-1">
-              Monitor Cash, UPI, split, and unspecified payments with clear daily reconciliation.
-            </p>
-          </div>
-          <div>
-            <h3 className="font-semibold text-[#17251C]">Khatha Management</h3>
-            <p className="mt-1">
-              Maintain customer Khatha credit records and review recorded entries by customer.
-            </p>
-          </div>
-          <div>
-            <h3 className="font-semibold text-[#17251C]">Daily and Monthly Reports</h3>
-            <p className="mt-1">
-              Inspect calendar-accurate daily, weekly comparison, and monthly sales analytics.
-            </p>
-          </div>
-          <div>
-            <h3 className="font-semibold text-[#17251C]">PDF Report Generation</h3>
-            <p className="mt-1">
-              Export clean daily, monthly, weekly comparison, and Khatha summary reports as PDFs.
-            </p>
-          </div>
-        </div>
       </section>
     </div>
   );

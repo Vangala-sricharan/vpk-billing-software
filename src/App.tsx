@@ -98,7 +98,7 @@ export default function App() {
         connected: false,
         dbName: 'VPK_Billing',
         host: null,
-        error: err instanceof Error ? err.message : 'Unable to reach Praveen Billing backend server.',
+        error: err instanceof Error ? err.message : 'Unable to reach VPK Billing backend server.',
       });
       return false;
     }
