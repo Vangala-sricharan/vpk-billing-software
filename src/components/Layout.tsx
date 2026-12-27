@@ -32,7 +32,7 @@ export function Layout({
         <div className="px-6 py-5 border-b border-[#E5EDE7] flex items-center gap-3">
           <AppLogo size={32} />
           <span className="text-base font-bold tracking-tight text-[#17251C] whitespace-nowrap">
-            VPK Billing
+            Praveen Billing
           </span>
         </div>
 
@@ -71,7 +71,7 @@ export function Layout({
         </nav>
 
         <div className="px-6 py-4 border-t border-[#E5EDE7]">
-          <p className="text-xs font-medium text-[#647067]">VPK Billing Software</p>
+          <p className="text-xs font-medium text-[#647067]">Praveen Billing Software</p>
           <p className="text-[11px] text-[#849288] mt-0.5">Phase 1 · Retail Billing</p>
         </div>
       </aside>
@@ -81,7 +81,7 @@ export function Layout({
         <div className="flex items-center gap-2.5 min-w-0">
           <AppLogo size={28} />
           <span className="text-[15px] font-bold tracking-tight text-[#17251C] whitespace-nowrap truncate">
-            VPK Billing
+            Praveen Billing
           </span>
         </div>
 
