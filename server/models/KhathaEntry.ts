@@ -33,13 +33,15 @@ const khathaEntrySchema = new Schema<KhathaEntryDocument>(
     },
     customerName: {
       type: String,
-      required: true,
+      required: false,
+      default: '',
       trim: true,
       maxlength: 120,
     },
     customerKey: {
       type: String,
-      required: true,
+      required: false,
+      default: '',
       trim: true,
       lowercase: true,
       maxlength: 120,

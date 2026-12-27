@@ -1106,7 +1106,7 @@ export async function generateKhathaReportPdf(report: KhathaReportData): Promise
         .font(fonts.bold)
         .fontSize(9.5)
         .fillColor(COLORS.ink)
-        .text(customer.customerName, marginLeft + 10, y + 6.5, {
+        .text(customer.customerName || 'Khatha (No customer name)', marginLeft + 10, y + 6.5, {
           width: contentWidth - 180,
           lineBreak: false,
           ellipsis: true,

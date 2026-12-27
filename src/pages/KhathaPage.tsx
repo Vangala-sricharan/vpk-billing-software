@@ -183,7 +183,7 @@ export function KhathaPage({
             <div key={row} className="h-12 rounded-lg bg-[#F0F5F1] animate-pulse" />
           ))}
         </div>
-      ) : customers.length === 0 ? (
+      ) : entries.length === 0 ? (
         <div className="rounded-2xl border border-[#E5EDE7] bg-[#FFFFFF]">
           <EmptyState
             icon={<BookOpen className="w-6 h-6" />}
@@ -191,7 +191,7 @@ export function KhathaPage({
             description={
               search
                 ? 'Try a different customer name or clear your search.'
-                : 'When a bill includes a Khatha payment with a customer name, it will appear here automatically.'
+                : 'When a bill includes a Khatha payment, it will appear here automatically.'
             }
             action={
               search ? (
@@ -208,46 +208,52 @@ export function KhathaPage({
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Customer-wise Summary List */}
-          <section className="lg:col-span-5 rounded-2xl border border-[#E5EDE7] bg-[#FFFFFF] overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-[#E5EDE7]">
-              <h2 className="text-base font-bold text-[#17251C]">Customers</h2>
-              <p className="text-xs text-[#647067] mt-0.5">Select a customer to view credit history</p>
-            </div>
-            <div className="divide-y divide-[#F0F5F1]">
-              {customers.map((customer) => {
-                const isSelected = selectedCustomerKey === customer.customerKey;
-                return (
-                  <button
-                    key={customer.customerKey}
-                    type="button"
-                    onClick={() =>
-                      setSelectedCustomerKey(isSelected ? null : customer.customerKey)
-                    }
-                    className={`w-full px-5 py-4 text-left flex items-center justify-between gap-3 transition-colors ${
-                      isSelected ? 'bg-[#F0FDF4]' : 'hover:bg-[#F6FAF7]'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#17251C] truncate">
-                        {customer.customerName}
-                      </p>
-                      <p className="text-xs text-[#647067] mt-0.5">
-                        {customer.entryCount} {customer.entryCount === 1 ? 'bill' : 'bills'} · Last{' '}
-                        {customer.lastDisplayDate}
-                      </p>
-                    </div>
-                    <span className="font-mono font-bold tabular-nums text-sm text-[#166534] shrink-0">
-                      {formatINR(customer.totalAmount)}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
+          {/* Customer-wise Summary List (shown when named customers exist) */}
+          {customers.length > 0 && (
+            <section className="lg:col-span-5 rounded-2xl border border-[#E5EDE7] bg-[#FFFFFF] overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-[#E5EDE7]">
+                <h2 className="text-base font-bold text-[#17251C]">Customers</h2>
+                <p className="text-xs text-[#647067] mt-0.5">Select a customer to view credit history</p>
+              </div>
+              <div className="divide-y divide-[#F0F5F1]">
+                {customers.map((customer) => {
+                  const isSelected = selectedCustomerKey === customer.customerKey;
+                  return (
+                    <button
+                      key={customer.customerKey}
+                      type="button"
+                      onClick={() =>
+                        setSelectedCustomerKey(isSelected ? null : customer.customerKey)
+                      }
+                      className={`w-full px-5 py-4 text-left flex items-center justify-between gap-3 transition-colors ${
+                        isSelected ? 'bg-[#F0FDF4]' : 'hover:bg-[#F6FAF7]'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-[#17251C] truncate">
+                          {customer.customerName}
+                        </p>
+                        <p className="text-xs text-[#647067] mt-0.5">
+                          {customer.entryCount} {customer.entryCount === 1 ? 'bill' : 'bills'} · Last{' '}
+                          {customer.lastDisplayDate}
+                        </p>
+                      </div>
+                      <span className="font-mono font-bold tabular-nums text-sm text-[#166534] shrink-0">
+                        {formatINR(customer.totalAmount)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           {/* Right Panel: Selected Customer History OR All Recorded Khatha Entries */}
-          <section className="lg:col-span-7 rounded-2xl border border-[#E5EDE7] bg-[#FFFFFF] overflow-hidden">
+          <section
+            className={`${
+              customers.length > 0 ? 'lg:col-span-7' : 'lg:col-span-12'
+            } rounded-2xl border border-[#E5EDE7] bg-[#FFFFFF] overflow-hidden`}
+          >
             {selectedCustomerKey ? (
               <>
                 <div className="px-5 py-3.5 border-b border-[#E5EDE7] flex items-center justify-between gap-3">
@@ -295,7 +301,10 @@ export function KhathaPage({
                           <p className="text-sm font-semibold font-mono tabular-nums text-[#17251C]">
                             Bill #{entry.billNumber}
                           </p>
-                          <p className="text-xs text-[#647067] mt-0.5">{entry.displayDate}</p>
+                          <p className="text-xs text-[#647067] mt-0.5">
+                            {entry.displayDate}
+                            {entry.displayTime ? ` · ${entry.displayTime}` : ''} · Khatha
+                          </p>
                         </div>
                         <div className="text-right">
                           <p className="text-sm font-bold font-mono tabular-nums text-[#166534]">
@@ -329,15 +338,17 @@ export function KhathaPage({
                       className="w-full px-4 py-3.5 text-left hover:bg-[#F6FAF7] transition-colors"
                     >
                       <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-sm font-semibold text-[#17251C] truncate">
-                          {entry.customerName}
+                        <span className="text-sm font-semibold text-[#17251C] font-mono tabular-nums truncate">
+                          Bill #{entry.billNumber}
+                          {entry.customerName ? ` · ${entry.customerName}` : ''}
                         </span>
                         <span className="font-mono font-bold tabular-nums text-sm text-[#166534] shrink-0">
                           {formatINR(entry.amount)}
                         </span>
                       </div>
                       <p className="text-xs text-[#647067] font-mono tabular-nums mt-1">
-                        Bill #{entry.billNumber} · {entry.displayDate}
+                        {entry.displayDate}
+                        {entry.displayTime ? ` · ${entry.displayTime}` : ''} · Payment: Khatha
                       </p>
                     </button>
                   ))}
@@ -348,10 +359,12 @@ export function KhathaPage({
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-[#E5EDE7] text-left text-xs font-semibold text-[#647067]">
-                        <th className="py-3 pl-5 pr-3">Customer</th>
-                        <th className="py-3 px-3">Bill</th>
+                        <th className="py-3 pl-5 pr-3">Bill</th>
                         <th className="py-3 px-3">Date</th>
-                        <th className="py-3 pl-3 pr-5 text-right">Khatha amount</th>
+                        <th className="py-3 px-3">Time</th>
+                        <th className="py-3 px-3">Payment</th>
+                        <th className="py-3 px-3">Customer</th>
+                        <th className="py-3 pl-3 pr-5 text-right">Amount</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#F0F5F1]">
@@ -361,14 +374,20 @@ export function KhathaPage({
                           onClick={() => onOpenBillById(entry.billId)}
                           className="hover:bg-[#F6FAF7] cursor-pointer transition-colors"
                         >
-                          <td className="py-3.5 pl-5 pr-3 font-medium text-[#17251C]">
-                            {entry.customerName}
-                          </td>
-                          <td className="py-3.5 px-3 font-mono tabular-nums text-[#17251C]">
+                          <td className="py-3.5 pl-5 pr-3 font-mono font-semibold tabular-nums text-[#17251C]">
                             #{entry.billNumber}
                           </td>
                           <td className="py-3.5 px-3 text-[#647067] whitespace-nowrap">
                             {entry.displayDate}
+                          </td>
+                          <td className="py-3.5 px-3 font-mono tabular-nums text-[#647067] whitespace-nowrap">
+                            {entry.displayTime || '—'}
+                          </td>
+                          <td className="py-3.5 px-3 text-[#17251C] font-medium whitespace-nowrap">
+                            Khatha
+                          </td>
+                          <td className="py-3.5 px-3 text-[#17251C]">
+                            {entry.customerName || <span className="text-[#94A39B]">—</span>}
                           </td>
                           <td className="py-3.5 pl-3 pr-5 text-right font-mono font-bold tabular-nums text-[#166534]">
                             {formatINR(entry.amount)}

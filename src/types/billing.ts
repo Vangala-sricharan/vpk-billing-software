@@ -85,6 +85,7 @@ export interface KhathaEntryRecord {
   billNumber: number;
   businessDate: string;
   displayDate: string;
+  displayTime?: string;
   customerName: string;
   customerKey: string;
   amount: number;

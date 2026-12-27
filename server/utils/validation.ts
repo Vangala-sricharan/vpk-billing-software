@@ -141,10 +141,8 @@ export function validateBillInput(body: unknown): ValidationResult<ValidatedBill
   let khathaCustomerName = '';
   let khathaCustomerKey = '';
 
-  if (khatha.enabled) {
-    if (!rawCustomerName) {
-      errors.khathaCustomerName = 'Customer name is required when Khatha payment is selected.';
-    } else if (rawCustomerName.length > 120) {
+  if (khatha.enabled && rawCustomerName) {
+    if (rawCustomerName.length > 120) {
       errors.khathaCustomerName = 'Customer name must be 120 characters or fewer.';
     } else {
       khathaCustomerName = rawCustomerName;

@@ -693,18 +693,21 @@ export async function buildKhathaReport(rawSearch: string): Promise<KhathaReport
     const amountPaise = Math.round(entry.amount * 100);
     grandTotalPaise += amountPaise;
 
-    let customer = grouped.get(entry.customerKey);
+    const safeKey = entry.customerKey || '';
+    const safeName = entry.customerName || '';
+
+    let customer = grouped.get(safeKey);
     if (!customer) {
       customer = {
-        customerKey: entry.customerKey,
-        customerName: entry.customerName,
+        customerKey: safeKey,
+        customerName: safeName,
         totalAmount: 0,
         totalPaise: 0,
         entryCount: 0,
         lastDisplayDate: formatBusinessDateDisplay(entry.businessDate),
         entries: [],
       };
-      grouped.set(entry.customerKey, customer);
+      grouped.set(safeKey, customer);
     }
 
     customer.totalPaise += amountPaise;
@@ -714,18 +717,24 @@ export async function buildKhathaReport(rawSearch: string): Promise<KhathaReport
       billNumber: entry.billNumber,
       businessDate: entry.businessDate,
       displayDate: formatBusinessDateDisplay(entry.businessDate),
-      customerName: entry.customerName,
+      customerName: safeName,
       amount: fromPaise(amountPaise),
       billTotalAmount: Number(entry.billTotalAmount.toFixed(2)),
     });
   }
 
   const customers: KhathaReportCustomer[] = Array.from(grouped.values())
-    .sort((a, b) => b.totalPaise - a.totalPaise || a.customerName.localeCompare(b.customerName))
+    .sort((a, b) => {
+      if (a.customerKey === '' && b.customerKey !== '') return 1;
+      if (a.customerKey !== '' && b.customerKey === '') return -1;
+      return b.totalPaise - a.totalPaise || a.customerName.localeCompare(b.customerName);
+    })
     .map(({ totalPaise, ...rest }) => ({
       ...rest,
       totalAmount: fromPaise(totalPaise),
     }));
+
+  const namedCustomerCount = customers.filter((c) => c.customerKey !== '').length;
 
   return {
     search,
@@ -733,7 +742,7 @@ export async function buildKhathaReport(rawSearch: string): Promise<KhathaReport
     generatedLabel: formatGeneratedTimestamp(now),
     summary: {
       totalRecorded: fromPaise(grandTotalPaise),
-      totalCustomers: customers.length,
+      totalCustomers: namedCustomerCount,
       totalEntries: entries.length,
     },
     customers,

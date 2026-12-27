@@ -27,9 +27,9 @@ export function KpiStrip({ summary, loading = false }: KpiStripProps) {
       primary: false,
     },
     {
-      label: 'Khatha collection',
+      label: 'Khatha amount',
       value: formatINR(summary.khathaCollection),
-      detail: 'Customer credit recorded',
+      detail: 'Khatha credit recorded',
       primary: false,
     },
     {

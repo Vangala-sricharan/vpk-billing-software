@@ -1,6 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import { KhathaEntryModel } from '../models/KhathaEntry.ts';
-import { formatBusinessDateDisplay } from '../utils/date.ts';
+import { formatBusinessDateDisplay, formatTimeIST } from '../utils/date.ts';
 import { escapeRegex, fromPaise, normalizeCustomerKey } from '../utils/validation.ts';
 
 export async function listKhathaEntries(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -28,7 +28,12 @@ export async function listKhathaEntries(req: Request, res: Response, next: NextF
         entryCount: number;
         lastDate: string;
       }>([
-        ...(Object.keys(matchFilter).length > 0 ? [{ $match: matchFilter }] : []),
+        {
+          $match: {
+            ...matchFilter,
+            customerKey: { $nin: ['', null] },
+          },
+        },
         { $sort: { businessDate: -1, billNumber: -1 } },
         {
           $group: {
@@ -69,18 +74,22 @@ export async function listKhathaEntries(req: Request, res: Response, next: NextF
         lastDate: item.lastDate,
         lastDisplayDate: formatBusinessDateDisplay(item.lastDate),
       })),
-      entries: entries.map((entry) => ({
-        id: entry._id.toString(),
-        billId: entry.billId.toString(),
-        billNumber: entry.billNumber,
-        businessDate: entry.businessDate,
-        displayDate: formatBusinessDateDisplay(entry.businessDate),
-        customerName: entry.customerName,
-        customerKey: entry.customerKey,
-        amount: Number(entry.amount.toFixed(2)),
-        billTotalAmount: Number(entry.billTotalAmount.toFixed(2)),
-        createdAt: entry.createdAt.toISOString(),
-      })),
+      entries: entries.map((entry) => {
+        const created = entry.createdAt instanceof Date ? entry.createdAt : new Date(entry.createdAt);
+        return {
+          id: entry._id.toString(),
+          billId: entry.billId.toString(),
+          billNumber: entry.billNumber,
+          businessDate: entry.businessDate,
+          displayDate: formatBusinessDateDisplay(entry.businessDate),
+          displayTime: formatTimeIST(created),
+          customerName: entry.customerName || '',
+          customerKey: entry.customerKey || '',
+          amount: Number(entry.amount.toFixed(2)),
+          billTotalAmount: Number(entry.billTotalAmount.toFixed(2)),
+          createdAt: created.toISOString(),
+        };
+      }),
     });
   } catch (err) {
     next(err);
@@ -117,18 +126,22 @@ export async function getCustomerKhathaHistory(
       customerName: entries[0].customerName,
       totalAmount: fromPaise(totalPaise),
       entryCount: entries.length,
-      entries: entries.map((entry) => ({
-        id: entry._id.toString(),
-        billId: entry.billId.toString(),
-        billNumber: entry.billNumber,
-        businessDate: entry.businessDate,
-        displayDate: formatBusinessDateDisplay(entry.businessDate),
-        customerName: entry.customerName,
-        customerKey: entry.customerKey,
-        amount: Number(entry.amount.toFixed(2)),
-        billTotalAmount: Number(entry.billTotalAmount.toFixed(2)),
-        createdAt: entry.createdAt.toISOString(),
-      })),
+      entries: entries.map((entry) => {
+        const created = entry.createdAt instanceof Date ? entry.createdAt : new Date(entry.createdAt);
+        return {
+          id: entry._id.toString(),
+          billId: entry.billId.toString(),
+          billNumber: entry.billNumber,
+          businessDate: entry.businessDate,
+          displayDate: formatBusinessDateDisplay(entry.businessDate),
+          displayTime: formatTimeIST(created),
+          customerName: entry.customerName || '',
+          customerKey: entry.customerKey || '',
+          amount: Number(entry.amount.toFixed(2)),
+          billTotalAmount: Number(entry.billTotalAmount.toFixed(2)),
+          createdAt: created.toISOString(),
+        };
+      }),
     });
   } catch (err) {
     next(err);

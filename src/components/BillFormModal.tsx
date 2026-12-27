@@ -47,9 +47,10 @@ export function BillFormModal({
   const [upiEnabled, setUpiEnabled] = useState(false);
   const [upiAmount, setUpiAmount] = useState('');
 
-  // Preserve any existing Khatha record when editing a previously saved bill that had Khatha.
-  // Khatha is intentionally NOT offered as a checkbox in the quick billing form.
-  const [preservedKhathaAmount, setPreservedKhathaAmount] = useState(0);
+  const [khathaEnabled, setKhathaEnabled] = useState(false);
+  const [khathaAmount, setKhathaAmount] = useState('');
+  // Preserve any existing customer name silently when editing a historical Khatha bill.
+  // Customer name is NOT required or requested for new Khatha bills.
   const [preservedKhathaCustomer, setPreservedKhathaCustomer] = useState('');
 
   const [notes, setNotes] = useState('');
@@ -70,13 +71,9 @@ export function BillFormModal({
       setCashAmount(toInputString(editingBill.payments.cash.amount));
       setUpiEnabled(editingBill.payments.upi.enabled);
       setUpiAmount(toInputString(editingBill.payments.upi.amount));
-      if (editingBill.payments.khatha.enabled && editingBill.payments.khatha.amount > 0) {
-        setPreservedKhathaAmount(editingBill.payments.khatha.amount);
-        setPreservedKhathaCustomer(editingBill.khathaCustomerName || '');
-      } else {
-        setPreservedKhathaAmount(0);
-        setPreservedKhathaCustomer('');
-      }
+      setKhathaEnabled(editingBill.payments.khatha.enabled);
+      setKhathaAmount(toInputString(editingBill.payments.khatha.amount));
+      setPreservedKhathaCustomer(editingBill.khathaCustomerName || '');
       setNotes(editingBill.notes || '');
       setRequestId('');
     } else {
@@ -86,7 +83,8 @@ export function BillFormModal({
       setCashAmount('');
       setUpiEnabled(false);
       setUpiAmount('');
-      setPreservedKhathaAmount(0);
+      setKhathaEnabled(false);
+      setKhathaAmount('');
       setPreservedKhathaCustomer('');
       setNotes('');
       setRequestId(generateRequestId());
@@ -104,9 +102,6 @@ export function BillFormModal({
     return () => window.removeEventListener('keydown', handleKey);
   }, [open, submitting, onClose]);
 
-  const hasPreservedKhatha = preservedKhathaAmount > 0;
-  const preservedKhathaPaise = Math.round(preservedKhathaAmount * 100);
-
   const validation = useMemo(() => {
     const errors: Record<string, string> = {};
     const totalPaise = parsePaise(totalAmount);
@@ -120,10 +115,11 @@ export function BillFormModal({
       errors.itemCount = 'Items must be a positive whole number.';
     }
 
-    const anyPaymentSelected = cashEnabled || upiEnabled || hasPreservedKhatha;
+    const anyPaymentSelected = cashEnabled || upiEnabled || khathaEnabled;
 
     const cashPaise = cashEnabled ? parsePaise(cashAmount) : 0;
     const upiPaise = upiEnabled ? parsePaise(upiAmount) : 0;
+    const khathaPaise = khathaEnabled ? parsePaise(khathaAmount) : 0;
 
     if (cashEnabled && (cashPaise === null || cashPaise <= 0)) {
       errors.cash = 'Enter a positive Cash amount.';
@@ -131,11 +127,14 @@ export function BillFormModal({
     if (upiEnabled && (upiPaise === null || upiPaise <= 0)) {
       errors.upi = 'Enter a positive UPI amount.';
     }
+    if (khathaEnabled && (khathaPaise === null || khathaPaise <= 0)) {
+      errors.khatha = 'Enter a positive Khatha amount.';
+    }
 
     const allocatedPaise =
       (cashPaise && cashPaise > 0 ? cashPaise : 0) +
       (upiPaise && upiPaise > 0 ? upiPaise : 0) +
-      (hasPreservedKhatha ? preservedKhathaPaise : 0);
+      (khathaPaise && khathaPaise > 0 ? khathaPaise : 0);
 
     const remainingPaise = (totalPaise ?? 0) - allocatedPaise;
 
@@ -155,24 +154,25 @@ export function BillFormModal({
       totalPaise: totalPaise ?? 0,
       cashPaise: cashPaise ?? 0,
       upiPaise: upiPaise ?? 0,
+      khathaPaise: khathaPaise ?? 0,
       allocatedPaise,
       remainingPaise,
       itemCount: Number.isInteger(parsedItems) ? parsedItems : 0,
     };
-  }, [totalAmount, itemCount, cashEnabled, cashAmount, upiEnabled, upiAmount, hasPreservedKhatha, preservedKhathaPaise]);
+  }, [totalAmount, itemCount, cashEnabled, cashAmount, upiEnabled, upiAmount, khathaEnabled, khathaAmount]);
 
   if (!open) return null;
 
   const billDisplayNumber = mode === 'edit' && editingBill ? editingBill.billNumber : nextBillNumber;
 
-  const fillRemainingFor = (method: 'cash' | 'upi') => {
+  const fillRemainingFor = (method: 'cash' | 'upi' | 'khatha') => {
     const totalPaise = parsePaise(totalAmount) ?? 0;
     if (totalPaise <= 0) return;
 
     const otherPaise =
       (method !== 'cash' && cashEnabled ? Math.max(0, parsePaise(cashAmount) ?? 0) : 0) +
       (method !== 'upi' && upiEnabled ? Math.max(0, parsePaise(upiAmount) ?? 0) : 0) +
-      (hasPreservedKhatha ? preservedKhathaPaise : 0);
+      (method !== 'khatha' && khathaEnabled ? Math.max(0, parsePaise(khathaAmount) ?? 0) : 0);
 
     const neededPaise = Math.max(0, totalPaise - otherPaise);
     const val = neededPaise > 0 ? toInputString(neededPaise / 100) : '';
@@ -180,13 +180,16 @@ export function BillFormModal({
     if (method === 'cash') {
       setCashEnabled(true);
       setCashAmount(val);
-    } else {
+    } else if (method === 'upi') {
       setUpiEnabled(true);
       setUpiAmount(val);
+    } else {
+      setKhathaEnabled(true);
+      setKhathaAmount(val);
     }
   };
 
-  const handleToggleMethod = (method: 'cash' | 'upi', checked: boolean) => {
+  const handleToggleMethod = (method: 'cash' | 'upi' | 'khatha', checked: boolean) => {
     if (method === 'cash') {
       setCashEnabled(checked);
       if (!checked) {
@@ -194,12 +197,19 @@ export function BillFormModal({
       } else if (!cashAmount && validation.remainingPaise > 0) {
         setCashAmount(toInputString(validation.remainingPaise / 100));
       }
-    } else {
+    } else if (method === 'upi') {
       setUpiEnabled(checked);
       if (!checked) {
         setUpiAmount('');
       } else if (!upiAmount && validation.remainingPaise > 0) {
         setUpiAmount(toInputString(validation.remainingPaise / 100));
+      }
+    } else {
+      setKhathaEnabled(checked);
+      if (!checked) {
+        setKhathaAmount('');
+      } else if (!khathaAmount && validation.remainingPaise > 0) {
+        setKhathaAmount(toInputString(validation.remainingPaise / 100));
       }
     }
   };
@@ -208,10 +218,12 @@ export function BillFormModal({
     setTotalAmount(next);
     // Keep single selected payment method synced automatically for fast counter billing
     if (mode === 'create') {
-      if (cashEnabled && !upiEnabled) {
+      if (cashEnabled && !upiEnabled && !khathaEnabled) {
         setCashAmount(next);
-      } else if (upiEnabled && !cashEnabled) {
+      } else if (upiEnabled && !cashEnabled && !khathaEnabled) {
         setUpiAmount(next);
+      } else if (khathaEnabled && !cashEnabled && !upiEnabled) {
+        setKhathaAmount(next);
       }
     }
   };
@@ -235,11 +247,11 @@ export function BillFormModal({
           amount: upiEnabled ? Number((validation.upiPaise / 100).toFixed(2)) : 0,
         },
         khatha: {
-          enabled: hasPreservedKhatha,
-          amount: hasPreservedKhatha ? Number((preservedKhathaPaise / 100).toFixed(2)) : 0,
+          enabled: khathaEnabled,
+          amount: khathaEnabled ? Number((validation.khathaPaise / 100).toFixed(2)) : 0,
         },
       },
-      khathaCustomerName: hasPreservedKhatha ? preservedKhathaCustomer : '',
+      khathaCustomerName: khathaEnabled ? preservedKhathaCustomer : '',
       notes: notes.trim(),
       ...(mode === 'create' && requestId ? { clientRequestId: requestId } : {}),
     };
@@ -336,7 +348,7 @@ export function BillFormModal({
             </div>
           </div>
 
-          {/* Optional Payment Method Section (Cash & UPI only) */}
+          {/* Optional Payment Method Section (Cash, UPI & Khatha) */}
           <div>
             <div className="flex items-center justify-between gap-2 mb-2.5">
               <span className="text-sm font-semibold text-[#17251C]">
@@ -453,15 +465,66 @@ export function BillFormModal({
                   <p className="text-xs text-[#B91C1C] mt-1 pl-8">{validation.errors.upi}</p>
                 )}
               </div>
+
+              {/* Khatha */}
+              <div className="p-3.5">
+                <div className="flex items-center justify-between gap-3">
+                  <label className="flex items-center gap-3 min-h-[42px] cursor-pointer flex-1 select-none">
+                    <input
+                      type="checkbox"
+                      checked={khathaEnabled}
+                      onChange={(e) => handleToggleMethod('khatha', e.target.checked)}
+                      className="w-5 h-5 rounded accent-[#166534] cursor-pointer"
+                    />
+                    <span className="text-sm font-semibold text-[#17251C]">Khatha</span>
+                  </label>
+
+                  {khathaEnabled ? (
+                    <div className="flex items-center gap-2">
+                      {validation.remainingPaise > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => fillRemainingFor('khatha')}
+                          className="text-xs font-medium text-[#166534] hover:underline whitespace-nowrap"
+                        >
+                          Fill rest
+                        </button>
+                      )}
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        step="0.01"
+                        min="0"
+                        placeholder="0.00"
+                        aria-label="Khatha amount"
+                        value={khathaAmount}
+                        onChange={(e) => setKhathaAmount(e.target.value)}
+                        className="w-32 min-h-[44px] px-3 py-2 rounded-lg border border-[#E5EDE7] text-right font-mono tabular-nums text-sm font-semibold text-[#17251C] focus:outline-none focus:border-[#166534] focus:ring-2 focus:ring-[#22C55E]/20"
+                      />
+                    </div>
+                  ) : (
+                    validation.totalPaise > 0 &&
+                    validation.remainingPaise > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => fillRemainingFor('khatha')}
+                        className="text-xs font-medium text-[#166534] hover:underline whitespace-nowrap"
+                      >
+                        Full {formatINRExact(validation.remainingPaise / 100)}
+                      </button>
+                    )
+                  )}
+                </div>
+                {khathaEnabled && touched && validation.errors.khatha && (
+                  <p className="text-xs text-[#B91C1C] mt-1 pl-8">{validation.errors.khatha}</p>
+                )}
+              </div>
             </div>
 
-            {hasPreservedKhatha && (
+            {mode === 'edit' && khathaEnabled && preservedKhathaCustomer && (
               <p className="text-xs text-[#647067] mt-2">
-                Previously recorded Khatha on this bill:{' '}
-                <span className="font-mono font-semibold text-[#17251C]">
-                  {formatINRExact(preservedKhathaAmount)}
-                </span>
-                {preservedKhathaCustomer ? ` · ${preservedKhathaCustomer}` : ''}
+                Recorded Khatha customer:{' '}
+                <span className="font-semibold text-[#17251C]">{preservedKhathaCustomer}</span>
               </p>
             )}
           </div>
