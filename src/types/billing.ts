@@ -102,7 +102,31 @@ export interface KhathaCustomerSummary {
   lastDisplayDate: string;
 }
 
+export type KhathaPeriodMode = 'daily' | 'weekly' | 'monthly';
+
+export interface KhathaFilterState {
+  mode: KhathaPeriodMode;
+  date: string;  // YYYY-MM-DD (used for daily and weekly)
+  month: string; // YYYY-MM (used for monthly)
+}
+
+export interface KhathaPeriodInfo {
+  mode: KhathaPeriodMode | 'all';
+  date: string;
+  month: string;
+  startDate: string | null;
+  endDate: string | null;
+  effectiveEndDate: string | null;
+  daysInMonth: number | null;
+  isCurrentPeriod: boolean;
+  isFuturePeriod: boolean;
+  label: string;
+  displayRange: string;
+}
+
 export interface KhathaListResponse {
+  todayDate?: string;
+  period?: KhathaPeriodInfo;
   summary: {
     totalRecorded: number;
     totalEntries: number;

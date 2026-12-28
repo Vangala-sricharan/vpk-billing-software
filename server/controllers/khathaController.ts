@@ -1,26 +1,249 @@
 import type { Request, Response, NextFunction } from 'express';
 import { KhathaEntryModel } from '../models/KhathaEntry.ts';
-import { formatBusinessDateDisplay, formatTimeIST } from '../utils/date.ts';
+import {
+  formatBusinessDateDisplay,
+  formatShortDayDisplay,
+  formatTimeIST,
+  getMonthRange,
+  getTodayBusinessDate,
+  getWeekRangeForDate,
+  isValidBusinessDate,
+  isValidMonthString,
+  shiftBusinessDate,
+} from '../utils/date.ts';
 import { escapeRegex, fromPaise, normalizeCustomerKey } from '../utils/validation.ts';
+
+export type KhathaPeriodMode = 'daily' | 'weekly' | 'monthly' | 'all';
+
+export interface KhathaPeriodInfo {
+  mode: KhathaPeriodMode;
+  date: string;
+  month: string;
+  startDate: string | null;
+  endDate: string | null;
+  effectiveEndDate: string | null;
+  endExclusive: string | null;
+  daysInMonth: number | null;
+  isCurrentPeriod: boolean;
+  isFuturePeriod: boolean;
+  label: string;
+  displayRange: string;
+}
+
+function formatRangeLabel(startDate: string, endDate: string): string {
+  const startYear = startDate.slice(0, 4);
+  const endYear = endDate.slice(0, 4);
+  if (startDate === endDate) {
+    return formatBusinessDateDisplay(startDate);
+  }
+  if (startYear === endYear) {
+    return `${formatShortDayDisplay(startDate)} – ${formatShortDayDisplay(endDate)} ${endYear}`;
+  }
+  return `${formatShortDayDisplay(startDate)} ${startYear} – ${formatShortDayDisplay(endDate)} ${endYear}`;
+}
+
+export function resolveKhathaPeriod(
+  query: Record<string, unknown>,
+  todayDate: string = getTodayBusinessDate()
+): { ok: true; value: KhathaPeriodInfo } | { ok: false; code: string; message: string } {
+  const rawMode = typeof query.mode === 'string' ? query.mode.trim().toLowerCase() : '';
+  const hasDateParam = typeof query.date === 'string' && query.date.trim() !== '';
+  const hasMonthParam = typeof query.month === 'string' && query.month.trim() !== '';
+  const currentMonth = todayDate.slice(0, 7);
+
+  if (!rawMode && !hasDateParam && !hasMonthParam) {
+    return {
+      ok: true,
+      value: {
+        mode: 'all',
+        date: todayDate,
+        month: currentMonth,
+        startDate: null,
+        endDate: null,
+        effectiveEndDate: null,
+        endExclusive: null,
+        daysInMonth: null,
+        isCurrentPeriod: false,
+        isFuturePeriod: false,
+        label: 'All Time',
+        displayRange: 'All recorded dates',
+      },
+    };
+  }
+
+  const mode = (rawMode || (hasMonthParam ? 'monthly' : 'daily')) as KhathaPeriodMode;
+  if (mode !== 'daily' && mode !== 'weekly' && mode !== 'monthly') {
+    return {
+      ok: false,
+      code: 'INVALID_MODE',
+      message: 'Filter mode must be daily, weekly, or monthly.',
+    };
+  }
+
+  if (mode === 'daily') {
+    const targetDate = hasDateParam ? (query.date as string).trim() : todayDate;
+    if (!isValidBusinessDate(targetDate)) {
+      return {
+        ok: false,
+        code: 'INVALID_DATE',
+        message: 'Provide a valid date in YYYY-MM-DD format.',
+      };
+    }
+
+    return {
+      ok: true,
+      value: {
+        mode: 'daily',
+        date: targetDate,
+        month: targetDate.slice(0, 7),
+        startDate: targetDate,
+        endDate: targetDate,
+        effectiveEndDate: targetDate,
+        endExclusive: shiftBusinessDate(targetDate, 1),
+        daysInMonth: null,
+        isCurrentPeriod: targetDate === todayDate,
+        isFuturePeriod: targetDate > todayDate,
+        label: 'Daily',
+        displayRange: formatBusinessDateDisplay(targetDate),
+      },
+    };
+  }
+
+  if (mode === 'weekly') {
+    const targetDate = hasDateParam ? (query.date as string).trim() : todayDate;
+    if (!isValidBusinessDate(targetDate)) {
+      return {
+        ok: false,
+        code: 'INVALID_DATE',
+        message: 'Provide a valid date in YYYY-MM-DD format.',
+      };
+    }
+
+    const week = getWeekRangeForDate(targetDate);
+    const todayWeek = getWeekRangeForDate(todayDate);
+    const isCurrentPeriod = week.weekStart === todayWeek.weekStart;
+    const isFuturePeriod = week.weekStart > todayWeek.weekStart;
+
+    return {
+      ok: true,
+      value: {
+        mode: 'weekly',
+        date: week.weekStart,
+        month: week.weekStart.slice(0, 7),
+        startDate: week.weekStart,
+        endDate: week.weekEnd,
+        effectiveEndDate: isFuturePeriod ? null : week.weekEnd,
+        endExclusive: isFuturePeriod ? week.weekStart : shiftBusinessDate(week.weekEnd, 1),
+        daysInMonth: null,
+        isCurrentPeriod,
+        isFuturePeriod,
+        label: 'Weekly',
+        displayRange: formatRangeLabel(week.weekStart, week.weekEnd),
+      },
+    };
+  }
+
+  // monthly mode
+  const targetMonth = hasMonthParam ? (query.month as string).trim() : currentMonth;
+  if (!isValidMonthString(targetMonth)) {
+    return {
+      ok: false,
+      code: 'INVALID_MONTH',
+      message: 'Provide a valid month in YYYY-MM format.',
+    };
+  }
+
+  const monthRange = getMonthRange(targetMonth);
+  const isCurrentPeriod = targetMonth === currentMonth;
+  const isFuturePeriod = targetMonth > currentMonth;
+  const effectiveEndDate = isFuturePeriod
+    ? null
+    : isCurrentPeriod
+      ? todayDate
+      : monthRange.endDate;
+  const endExclusive = isFuturePeriod
+    ? monthRange.startDate
+    : isCurrentPeriod
+      ? shiftBusinessDate(todayDate, 1)
+      : monthRange.nextMonthStartDate;
+
+  return {
+    ok: true,
+    value: {
+      mode: 'monthly',
+      date: todayDate,
+      month: targetMonth,
+      startDate: monthRange.startDate,
+      endDate: monthRange.endDate,
+      effectiveEndDate,
+      endExclusive,
+      daysInMonth: monthRange.daysInMonth,
+      isCurrentPeriod,
+      isFuturePeriod,
+      label: 'Monthly',
+      displayRange: isCurrentPeriod && effectiveEndDate
+        ? `${formatRangeLabel(monthRange.startDate, effectiveEndDate)} (through today)`
+        : formatRangeLabel(monthRange.startDate, monthRange.endDate),
+    },
+  };
+}
 
 export async function listKhathaEntries(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const rawSearch = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 100) : '';
-    const matchFilter: Record<string, unknown> = {};
+    const todayDate = getTodayBusinessDate();
+    const resolved = resolveKhathaPeriod(req.query as Record<string, unknown>, todayDate);
+    if (!resolved.ok) {
+      res.status(400).json({ code: resolved.code, message: resolved.message });
+      return;
+    }
 
+    const period = resolved.value;
+    const rawSearch = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 100) : '';
+
+    const searchFilter: Record<string, unknown> = {};
     if (rawSearch) {
       const escaped = escapeRegex(rawSearch);
-      matchFilter.$or = [
+      searchFilter.$or = [
         { customerName: { $regex: escaped, $options: 'i' } },
         { customerKey: { $regex: escaped, $options: 'i' } },
       ];
     }
 
-    const [entries, customerSummaryAgg, totalsAgg] = await Promise.all([
-      KhathaEntryModel.find(matchFilter)
-        .sort({ businessDate: -1, billNumber: -1 })
-        .limit(200)
+    // Period filter uses inclusive startDate and exclusive endExclusive on Asia/Kolkata businessDate
+    const entryFilter: Record<string, unknown> = { ...searchFilter };
+    if (period.startDate && period.endExclusive) {
+      entryFilter.businessDate = {
+        $gte: period.startDate,
+        $lt: period.endExclusive,
+      };
+    }
+
+    const [entries, totalsAgg, periodCustomersAgg, lifetimeCustomersAgg] = await Promise.all([
+      KhathaEntryModel.find(entryFilter)
+        .sort({ businessDate: -1, createdAt: -1, billNumber: -1 })
+        .limit(500)
         .lean(),
+      KhathaEntryModel.aggregate<{ totalPaise: number; totalEntries: number }>([
+        ...(Object.keys(entryFilter).length > 0 ? [{ $match: entryFilter }] : []),
+        {
+          $group: {
+            _id: null,
+            totalPaise: { $sum: { $round: [{ $multiply: ['$amount', 100] }, 0] } },
+            totalEntries: { $sum: 1 },
+          },
+        },
+      ]),
+      KhathaEntryModel.aggregate<{ totalCustomers: number }>([
+        {
+          $match: {
+            ...entryFilter,
+            customerKey: { $nin: ['', null] },
+          },
+        },
+        { $group: { _id: '$customerKey' } },
+        { $count: 'totalCustomers' },
+      ]),
+      // Overall customer directory & lifetime balances are intentionally NOT constrained by date filter
       KhathaEntryModel.aggregate<{
         _id: string;
         customerName: string;
@@ -30,11 +253,11 @@ export async function listKhathaEntries(req: Request, res: Response, next: NextF
       }>([
         {
           $match: {
-            ...matchFilter,
+            ...searchFilter,
             customerKey: { $nin: ['', null] },
           },
         },
-        { $sort: { businessDate: -1, billNumber: -1 } },
+        { $sort: { businessDate: -1, createdAt: -1, billNumber: -1 } },
         {
           $group: {
             _id: '$customerKey',
@@ -46,27 +269,32 @@ export async function listKhathaEntries(req: Request, res: Response, next: NextF
         },
         { $sort: { totalPaise: -1, customerName: 1 } },
       ]),
-      KhathaEntryModel.aggregate<{ totalPaise: number; totalEntries: number }>([
-        ...(Object.keys(matchFilter).length > 0 ? [{ $match: matchFilter }] : []),
-        {
-          $group: {
-            _id: null,
-            totalPaise: { $sum: { $round: [{ $multiply: ['$amount', 100] }, 0] } },
-            totalEntries: { $sum: 1 },
-          },
-        },
-      ]),
     ]);
 
     const totals = totalsAgg[0];
+    const periodCustomerCount = periodCustomersAgg[0]?.totalCustomers || 0;
 
     res.json({
+      todayDate,
+      period: {
+        mode: period.mode,
+        date: period.date,
+        month: period.month,
+        startDate: period.startDate,
+        endDate: period.endDate,
+        effectiveEndDate: period.effectiveEndDate,
+        daysInMonth: period.daysInMonth,
+        isCurrentPeriod: period.isCurrentPeriod,
+        isFuturePeriod: period.isFuturePeriod,
+        label: period.label,
+        displayRange: period.displayRange,
+      },
       summary: {
         totalRecorded: totals ? fromPaise(totals.totalPaise) : 0,
         totalEntries: totals?.totalEntries || 0,
-        totalCustomers: customerSummaryAgg.length,
+        totalCustomers: periodCustomerCount,
       },
-      customers: customerSummaryAgg.map((item) => ({
+      customers: lifetimeCustomersAgg.map((item) => ({
         customerKey: item._id,
         customerName: item.customerName,
         totalAmount: fromPaise(item.totalPaise),

@@ -26,6 +26,7 @@ import {
   generateMonthlyReportPdf,
   generateWeeklyComparisonPdf,
 } from '../utils/pdfGenerator.ts';
+import { resolveKhathaPeriod, type KhathaPeriodInfo } from './khathaController.ts';
 
 export interface TimeSlotStat {
   index: number;
@@ -159,6 +160,7 @@ export interface KhathaReportEntry {
   billNumber: number;
   businessDate: string;
   displayDate: string;
+  displayTime: string;
   customerName: string;
   amount: number;
   billTotalAmount: number;
@@ -175,6 +177,7 @@ export interface KhathaReportCustomer {
 
 export interface KhathaReportData {
   search: string;
+  period: Pick<KhathaPeriodInfo, 'mode' | 'label' | 'displayRange' | 'startDate' | 'endDate' | 'effectiveEndDate'>;
   generatedAt: string;
   generatedLabel: string;
   summary: {
@@ -669,7 +672,10 @@ export async function buildMonthlyReport(monthStr: string): Promise<MonthlyRepor
   };
 }
 
-export async function buildKhathaReport(rawSearch: string): Promise<KhathaReportData> {
+export async function buildKhathaReport(
+  rawSearch: string,
+  period?: KhathaPeriodInfo
+): Promise<KhathaReportData> {
   const now = new Date();
   const search = rawSearch.trim().slice(0, 100);
   const filter: Record<string, unknown> = {};
@@ -682,8 +688,15 @@ export async function buildKhathaReport(rawSearch: string): Promise<KhathaReport
     ];
   }
 
+  if (period?.startDate && period.endExclusive) {
+    filter.businessDate = {
+      $gte: period.startDate,
+      $lt: period.endExclusive,
+    };
+  }
+
   const entries = await KhathaEntryModel.find(filter)
-    .sort({ businessDate: -1, billNumber: -1 })
+    .sort({ businessDate: -1, createdAt: -1, billNumber: -1 })
     .lean();
 
   const grouped = new Map<string, KhathaReportCustomer & { totalPaise: number }>();
@@ -695,6 +708,7 @@ export async function buildKhathaReport(rawSearch: string): Promise<KhathaReport
 
     const safeKey = entry.customerKey || '';
     const safeName = entry.customerName || '';
+    const created = entry.createdAt instanceof Date ? entry.createdAt : new Date(entry.createdAt);
 
     let customer = grouped.get(safeKey);
     if (!customer) {
@@ -717,6 +731,7 @@ export async function buildKhathaReport(rawSearch: string): Promise<KhathaReport
       billNumber: entry.billNumber,
       businessDate: entry.businessDate,
       displayDate: formatBusinessDateDisplay(entry.businessDate),
+      displayTime: formatTimeIST(created),
       customerName: safeName,
       amount: fromPaise(amountPaise),
       billTotalAmount: Number(entry.billTotalAmount.toFixed(2)),
@@ -738,6 +753,23 @@ export async function buildKhathaReport(rawSearch: string): Promise<KhathaReport
 
   return {
     search,
+    period: period
+      ? {
+          mode: period.mode,
+          label: period.label,
+          displayRange: period.displayRange,
+          startDate: period.startDate,
+          endDate: period.endDate,
+          effectiveEndDate: period.effectiveEndDate,
+        }
+      : {
+          mode: 'all',
+          label: 'All Time',
+          displayRange: 'All recorded dates',
+          startDate: null,
+          endDate: null,
+          effectiveEndDate: null,
+        },
     generatedAt: now.toISOString(),
     generatedLabel: formatGeneratedTimestamp(now),
     summary: {
@@ -821,11 +853,27 @@ export async function getMonthlyReportPdf(req: Request, res: Response, next: Nex
 
 export async function getKhathaReportPdf(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
+    const todayDate = getTodayBusinessDate();
+    const resolved = resolveKhathaPeriod(req.query as Record<string, unknown>, todayDate);
+    if (!resolved.ok) {
+      res.status(400).json({ code: resolved.code, message: resolved.message });
+      return;
+    }
+    const period = resolved.value;
     const search = typeof req.query.search === 'string' ? req.query.search : '';
-    const report = await buildKhathaReport(search);
+    const report = await buildKhathaReport(search, period);
     const pdfBuffer = await generateKhathaReportPdf(report);
+
+    const periodSlug =
+      period.mode === 'daily'
+        ? `-daily-${sanitizeFilenamePart(period.date)}`
+        : period.mode === 'weekly'
+          ? `-weekly-${sanitizeFilenamePart(period.date)}`
+          : period.mode === 'monthly'
+            ? `-monthly-${sanitizeFilenamePart(period.month)}`
+            : '';
     const suffix = report.search ? `-${sanitizeFilenamePart(report.search.toLowerCase())}` : '';
-    sendPdf(res, pdfBuffer, `VPK-Khatha-Report${suffix}.pdf`);
+    sendPdf(res, pdfBuffer, `VPK-Khatha-Report${periodSlug}${suffix}.pdf`);
   } catch (err) {
     next(err);
   }

@@ -1061,13 +1061,13 @@ export async function generateKhathaReportPdf(report: KhathaReportData): Promise
     doc,
     fonts,
     'Khatha Recorded Credit Report',
-    report.search ? `Filter: "${report.search}"` : 'All Customers',
-    'Recorded credit sales only'
+    `${report.period.label} · ${report.period.displayRange}`,
+    report.search ? `Customer filter: "${report.search}"` : 'All Customers'
   );
 
   y = drawSummaryGrid(doc, fonts, y, [
-    { label: 'Total Recorded Credit', value: formatMoney(report.summary.totalRecorded), highlight: true },
-    { label: 'Customers', value: String(report.summary.totalCustomers) },
+    { label: 'Total Khatha Amount', value: formatMoney(report.summary.totalRecorded), highlight: true },
+    { label: 'Period Customers', value: String(report.summary.totalCustomers) },
     { label: 'Total Entries', value: String(report.summary.totalEntries) },
   ]);
 
@@ -1076,10 +1076,11 @@ export async function generateKhathaReportPdf(report: KhathaReportData): Promise
   const maxBodyY = doc.page.height - doc.page.margins.bottom - 28;
 
   const entryColumns: TableColumn[] = [
-    { label: 'Bill #', width: 70, align: 'left' },
-    { label: 'Date', width: 165, align: 'left' },
-    { label: 'Bill Total', width: 140, align: 'right' },
-    { label: 'Khatha Amount', width: contentWidth - 375, align: 'right' },
+    { label: 'Bill #', width: 58, align: 'left' },
+    { label: 'Date', width: 132, align: 'left' },
+    { label: 'Time', width: 82, align: 'left' },
+    { label: 'Bill Total', width: 118, align: 'right' },
+    { label: 'Khatha Amount', width: contentWidth - 390, align: 'right' },
   ];
 
   if (report.customers.length === 0) {
@@ -1087,7 +1088,7 @@ export async function generateKhathaReportPdf(report: KhathaReportData): Promise
       .font(fonts.regular)
       .fontSize(9.5)
       .fillColor(COLORS.muted)
-      .text('No Khatha credit entries found.', marginLeft, y + 18, {
+      .text('No Khatha credit entries found for the selected period.', marginLeft, y + 18, {
         width: contentWidth,
         align: 'center',
       });
@@ -1141,6 +1142,7 @@ export async function generateKhathaReportPdf(report: KhathaReportData): Promise
           [
             `#${entry.billNumber}`,
             entry.displayDate,
+            entry.displayTime || '—',
             formatMoney(entry.billTotalAmount),
             formatMoney(entry.amount),
           ],
@@ -1161,6 +1163,7 @@ export async function generateKhathaReportPdf(report: KhathaReportData): Promise
         [
           'Subtotal',
           `${customer.entryCount} recorded ${customer.entryCount === 1 ? 'entry' : 'entries'}`,
+          '',
           '',
           formatMoney(customer.totalAmount),
         ],
@@ -1183,6 +1186,7 @@ export async function generateKhathaReportPdf(report: KhathaReportData): Promise
       [
         'Grand Total',
         `${report.summary.totalCustomers} customers · ${report.summary.totalEntries} entries`,
+        '',
         '',
         formatMoney(report.summary.totalRecorded),
       ],

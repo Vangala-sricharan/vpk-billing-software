@@ -16,6 +16,7 @@ import type {
   BillsListResponse,
   DashboardResponse,
   DatabaseStatus,
+  KhathaFilterState,
   KhathaListResponse,
   NavSection,
   ToastMessage,
@@ -55,6 +56,11 @@ export default function App() {
   const [billsError, setBillsError] = useState<string | null>(null);
 
   const [khathaSearch, setKhathaSearch] = useState('');
+  const [khathaFilter, setKhathaFilter] = useState<KhathaFilterState>(() => ({
+    mode: 'daily',
+    date: initialDate,
+    month: initialDate.slice(0, 7),
+  }));
   const [khathaData, setKhathaData] = useState<KhathaListResponse | null>(null);
   const [khathaLoading, setKhathaLoading] = useState(false);
   const [khathaError, setKhathaError] = useState<string | null>(null);
@@ -143,11 +149,11 @@ export default function App() {
     []
   );
 
-  const fetchKhatha = useCallback(async (search: string) => {
+  const fetchKhatha = useCallback(async (search: string, filter: KhathaFilterState) => {
     setKhathaLoading(true);
     setKhathaError(null);
     try {
-      const res = await api.getKhatha(search);
+      const res = await api.getKhatha(search, filter);
       setKhathaData(res);
     } catch (err) {
       setKhathaError(err instanceof Error ? err.message : 'Unable to load Khatha records.');
@@ -179,10 +185,10 @@ export default function App() {
     if (activeSection !== 'khatha') return;
     if (database && !database.connected) return;
     const timer = window.setTimeout(() => {
-      fetchKhatha(khathaSearch);
+      fetchKhatha(khathaSearch, khathaFilter);
     }, khathaSearch ? 220 : 0);
     return () => window.clearTimeout(timer);
-  }, [database, activeSection, khathaSearch, fetchKhatha]);
+  }, [database, activeSection, khathaSearch, khathaFilter, fetchKhatha]);
 
   const handleRetryDb = useCallback(async () => {
     setRetryingDb(true);
@@ -195,7 +201,7 @@ export default function App() {
         await Promise.all([
           fetchDashboard(selectedDate),
           fetchBills(selectedDate, billsSearch, billsPaymentFilter),
-          activeSection === 'khatha' ? fetchKhatha(khathaSearch) : Promise.resolve(),
+          activeSection === 'khatha' ? fetchKhatha(khathaSearch, khathaFilter) : Promise.resolve(),
         ]);
       }
     } catch (err) {
@@ -211,6 +217,7 @@ export default function App() {
     billsPaymentFilter,
     activeSection,
     khathaSearch,
+    khathaFilter,
     fetchDashboard,
     fetchBills,
     fetchKhatha,
@@ -296,7 +303,7 @@ export default function App() {
         fetchDashboard(selectedDate),
         fetchBills(selectedDate, billsSearch, billsPaymentFilter),
         activeSection === 'khatha' || payload.payments.khatha.enabled
-          ? fetchKhatha(khathaSearch)
+          ? fetchKhatha(khathaSearch, khathaFilter)
           : Promise.resolve(),
       ]);
     } catch (err) {
@@ -360,7 +367,7 @@ export default function App() {
         fetchDashboard(selectedDate),
         fetchBills(selectedDate, billsSearch, billsPaymentFilter),
         activeSection === 'khatha' || res.khathaRemoved
-          ? fetchKhatha(khathaSearch)
+          ? fetchKhatha(khathaSearch, khathaFilter)
           : Promise.resolve(),
       ]);
     } catch (err) {
@@ -430,13 +437,16 @@ export default function App() {
 
         {activeSection === 'khatha' && (
           <KhathaPage
+            todayDate={todayDate}
+            filter={khathaFilter}
             search={khathaSearch}
             data={khathaData}
             loading={khathaLoading}
             error={dbDisconnected ? null : khathaError}
             dbConnected={!dbDisconnected && Boolean(database?.connected)}
+            onFilterChange={setKhathaFilter}
             onSearchChange={setKhathaSearch}
-            onRefresh={() => fetchKhatha(khathaSearch)}
+            onRefresh={() => fetchKhatha(khathaSearch, khathaFilter)}
             onOpenBillById={handleOpenBillById}
             onNotify={pushToast}
           />

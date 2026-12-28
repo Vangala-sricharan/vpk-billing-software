@@ -6,6 +6,7 @@ import type {
   DashboardResponse,
   HealthResponse,
   KhathaCustomerHistoryResponse,
+  KhathaFilterState,
   KhathaListResponse,
   MonthlyReportResponse,
   WeeklyComparisonResponse,
@@ -139,9 +140,19 @@ export const api = {
     });
   },
 
-  getKhatha(search?: string): Promise<KhathaListResponse> {
-    const qs = search?.trim() ? `?search=${encodeURIComponent(search.trim())}` : '';
-    return request<KhathaListResponse>(`/api/khatha${qs}`);
+  getKhatha(search?: string, filter?: KhathaFilterState): Promise<KhathaListResponse> {
+    const qs = new URLSearchParams();
+    if (search?.trim()) qs.set('search', search.trim());
+    if (filter) {
+      qs.set('mode', filter.mode);
+      if (filter.mode === 'monthly') {
+        if (filter.month) qs.set('month', filter.month);
+      } else if (filter.date) {
+        qs.set('date', filter.date);
+      }
+    }
+    const query = qs.toString();
+    return request<KhathaListResponse>(`/api/khatha${query ? `?${query}` : ''}`);
   },
 
   getCustomerKhathaHistory(customerKey: string): Promise<KhathaCustomerHistoryResponse> {
@@ -172,12 +183,30 @@ export const api = {
     );
   },
 
-  downloadKhathaReportPdf(search?: string): Promise<void> {
-    const qs = search?.trim() ? `?search=${encodeURIComponent(search.trim())}` : '';
-    const suffix = search?.trim()
+  downloadKhathaReportPdf(search?: string, filter?: KhathaFilterState): Promise<void> {
+    const qs = new URLSearchParams();
+    if (search?.trim()) qs.set('search', search.trim());
+    let periodSlug = '';
+    if (filter) {
+      qs.set('mode', filter.mode);
+      if (filter.mode === 'monthly') {
+        if (filter.month) {
+          qs.set('month', filter.month);
+          periodSlug = `-monthly-${filter.month}`;
+        }
+      } else if (filter.date) {
+        qs.set('date', filter.date);
+        periodSlug = `-${filter.mode}-${filter.date}`;
+      }
+    }
+    const searchSuffix = search?.trim()
       ? `-${search.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_').slice(0, 40)}`
       : '';
-    return downloadPdf(`/api/reports/khatha/pdf${qs}`, `VPK-Khatha-Report${suffix}.pdf`);
+    const query = qs.toString();
+    return downloadPdf(
+      `/api/reports/khatha/pdf${query ? `?${query}` : ''}`,
+      `VPK-Khatha-Report${periodSlug}${searchSuffix}.pdf`
+    );
   },
 
   getWeeklyComparison(date?: string): Promise<WeeklyComparisonResponse> {
